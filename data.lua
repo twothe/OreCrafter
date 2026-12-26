@@ -2,7 +2,7 @@ local modname="__orecrafter__"
 
 data:extend{ -- Crafting menu categories
 	{
-		name="orecrafter-duplications",type="item-group",order="q",order_in_recipe="0",enabled=true,
+		name="orecrafter-duplications",type="item-group",order="q",order_in_recipe="0",
 		icons={{icon=modname.."/graphics/icons/blackhole.png",icon_size=128}},
 	},
 	{name="orecrafter-dupe-bootstrap",type="item-subgroup",group="orecrafter-duplications",order="7"},

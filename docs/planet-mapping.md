@@ -4,7 +4,7 @@ This document summarizes how OreCrafter infers which outputs belong to which pla
 ## Data sources used by OreCrafter
 - Planet prototypes expose `map_gen_settings` with `autoplace_controls` and `autoplace_settings`. These are the primary inputs for per-planet output mapping.
 - `autoplace_controls` is a dictionary keyed by `AutoplaceControl` names (for example, the control name `"trees"` exists alongside resource controls).
-- `autoplace_settings` contains per-entity overrides and a `treat_missing_as_default` flag that can enable entities even when not explicitly listed.
+- `autoplace_settings` contains per-entity overrides and a `treat_missing_as_default` flag that can enable entities even when not explicitly listed. When the flag is missing, OreCrafter treats it as `true` (matching the default map-gen behavior).
 
 ## Practical implications
 - A control name may represent a whole category, not a single entity (e.g., the control `"trees"` does not identify a specific tree prototype). Relying on controls alone can over-include outputs on planets that share a control but not a specific entity.
@@ -12,8 +12,9 @@ This document summarizes how OreCrafter infers which outputs belong to which pla
 - Because map-gen defaults can implicitly enable entities, missing explicit entries does not always mean an entity never appears. Planet output mapping should prefer explicit entity listings, then fall back cautiously to controls.
 
 ## OreCrafter rules (current)
-- Resources: prefer planet resource mappings derived from autoplace controls and resource entities.
-- Trees: prefer per-entity planet listings (`autoplace_settings.entity.settings`) and only fall back to specific controls (avoid generic `"trees"`), preventing cross-planet leakage such as Vulcanus-only tree outputs appearing on Nauvis.
+- Exclude hidden planets from generation and leave their map settings alone. No Aquilo retains a hidden planet with disabled resource controls.
+- Resources: map explicit resource entity entries before removing sources. Remove their generation controls too, since an active control can reintroduce a removed entity via implicit defaults (notably Fulgora scrap).
+- Trees: prefer per-entity planet listings (`autoplace_settings.entity.settings`); for trees that only use the generic `"trees"` control, include them only on planets that both expose the `"trees"` control and treat missing entity settings as default, preventing cross-planet leakage while keeping Nauvis default trees (like wood). A shared tree product gets a recipe on each mapped planet.
 - If `Restrict planet resources` is enabled and a required mapping is missing, OreCrafter raises a clear error to force explicit mapping or a settings change.
 
 ## When to adjust mapping

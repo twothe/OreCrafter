@@ -11,9 +11,9 @@ All settings are startup settings.
 
 ## Planet & Worldgen
 - `orecrafter_allow_water_duplication` (default true): allow or disable water duplication.
-- `orecrafter_restrict_planet_resources` (default true): only allow duplication on planets where the resource naturally occurs.
+- `orecrafter_restrict_planet_resources` (default true): only allow duplication on planets where the resource naturally occurs. Ignored when space travel is unavailable.
 - `orecrafter_remove_natural_sources` (default true): remove naturally generated ore/resources, rocks, trees, and plant sources from planets (tile fluids such as water remain).
 
 ## Fusion Generator
-- `orecrafter_fusiongenerator_craftable` (default false): enable or disable the fusion generator technology/recipe.
+- `orecrafter_fusiongenerator_craftable` (default false): enable or disable the fusion generator technology/recipe. Uses two portable fusion reactors with Space Age and two portable fission reactors without it.
 - `orecrafter_fusiongenerator_power` (default 1000): output power in kW.

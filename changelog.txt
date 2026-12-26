@@ -1,4 +1,46 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.0
+Date: 27.12.2026
+  Changes:
+    - Support Factorio 2.1 with and without Space Age and Quality.
+    - Use portable fission reactors for the optional generator technology and recipe in the base game.
+  Bugfixes:
+    - Give the starter kit once with or without the crash-site intro. Persist planet unlocks per force.
+    - Restore production-based research after the mining trigger format change, including crude oil.
+    - Prevent resources such as Fulgora scrap from reappearing via map generation controls.
+    - Exclude hidden planets such as Aquilo in No Aquilo games.
+    - Include shared tree drops on every mapped planet and pair fluid bootstrap and duplication recipes in the crafting menu.
+
+---------------------------------------------------------------------------------------------------
+Version: 2.0.6
+Date: 02.01.2026
+  Changes:
+    - Clamp OreCrafter fluid recipe temperatures without touching non-OreCrafter recipes
+    - Respect one-sided fluid temperature limits (min-only or max-only) to avoid incorrect clamping
+    - Bootstrap fluid recipes now set explicit safe temperatures using each fluid’s declared range
+    - Avoid mutating global fluid default temperatures to prevent unintended vanilla behavior changes
+
+---------------------------------------------------------------------------------------------------
+Version: 2.0.5
+Date: 30.12.2025
+  Changes:
+    - Generator duplication recipes now always reset freshness for spoilable outputs
+
+---------------------------------------------------------------------------------------------------
+Version: 2.0.4
+Date: 28.12.2025
+  Changes:
+    - Restore planet bootstrap unlocks after reloads and player joins
+    - Rebuild missing unlock state from enabled bootstrap recipes to re-enable generator recipes (including Nauvis)
+
+---------------------------------------------------------------------------------------------------
+Version: 2.0.3
+Date: 27.12.2025
+  Changes:
+    - Fix Nauvis bootstrap wood missing when tree map-gen defaults are implicit
+    - Keep generic tree control outputs limited to planets that use default entity settings
+
+---------------------------------------------------------------------------------------------------
 Version: 2.0.2
 Date: 26.12.2025
   Changes:

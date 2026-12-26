@@ -16,55 +16,49 @@ local fusionGen = {
 		offsets = { {0,	1} },
 		type = "create-entity"
 	},
-	drawing_box = { {-1, -1.5},	{1,	1} },
+	drawing_box_vertical_extension = 0.5,
 	dying_explosion = "accumulator-explosion",
 	type = "electric-energy-interface",
 	energy_production = powerAmount.."kW",
 	energy_usage = "0W",
 	energy_source = {
-	  type = "electric",
-	  usage_priority = "primary-output",
-    buffer_capacity = powerAmount.."kJ",
-	  input_flow_limit = "0W",
-	  output_flow_limit = powerAmount.."kW"
+		type = "electric",
+		usage_priority = "primary-output",
+		buffer_capacity = powerAmount.."kJ",
+		input_flow_limit = "0W",
+		output_flow_limit = powerAmount.."kW"
 	},
 	flags = {	"placeable-neutral", "player-creation" },
 	icons = icons,
-	icon_mipmaps = 4,
 	icon_size = 64,
 	max_health = 150,
 	minable = {	mining_time = 0.5, result = name },
 	name = name,
 	picture = accumulator_picture(tint),
 	selection_box = { {-1, -1}, {1, 1} },
-	vehicle_impact_sound = {
-		{	filename = "__base__/sound/car-metal-impact-2.ogg",	volume = 0.5 },
-		{	filename = "__base__/sound/car-metal-impact-3.ogg",	volume = 0.5 },
-		{	filename = "__base__/sound/car-metal-impact-4.ogg",	volume = 0.5 },
-		{	filename = "__base__/sound/car-metal-impact-5.ogg",	volume = 0.5 },
-		{	filename = "__base__/sound/car-metal-impact-6.ogg",	volume = 0.5 }
-	},
+	impact_category = "metal",
 	water_reflection = accumulator_reflection(),
 }
 
 local fusionGenItem = {
 	icons = icons,
-  icon_mipmaps = 4,
-  icon_size = 64,
-  name = name,
-  order = "a1aaa",
-  subgroup = "orecrafter-dupe-bootstrap",
-  place_result = name,
-  stack_size = 50,
-  type = "item"
+	icon_size = 64,
+	name = name,
+	order = "a1aaa",
+	subgroup = "orecrafter-dupe-bootstrap",
+	place_result = name,
+	stack_size = 50,
+	type = "item"
 }
 
+-- The portable fusion reactor is exclusive to Space Age.
+local reactor = mods["space-age"] and "fusion-reactor-equipment" or "fission-reactor-equipment"
 local fusionGenRecipe={
 	enabled = false,
 	energy_required = 30,
 	ingredients = {
 		{ type = "item", name = "steel-plate", amount = 20 },
-		{ type = "item", name = "fusion-reactor-equipment", amount = 2 },
+		{ type = "item", name = reactor, amount = 2 },
 		{ type = "item", name = "accumulator", amount = 1 },
 		{ type = "item", name = "copper-cable", amount = 4 },
 	},
@@ -77,13 +71,11 @@ local fusionGenRecipe={
 
 local fusionGenTech = {
 	effects = { { recipe = name, type = "unlock-recipe" } },
-	icon_mipmaps = 4,
-	icon_size = 256,
-	icons = {{ icon = "__base__/graphics/technology/electric-energy-acumulators.png", tint = tint }},
+	icons = {{ icon = "__base__/graphics/technology/electric-energy-acumulators.png", icon_size = 256, tint = tint }},
 	name = name,
 	order = "g-15",
 	prerequisites = {
-		"fusion-reactor-equipment",
+		reactor,
 		"electric-energy-accumulators"
 	},
 	type = "technology",
@@ -101,5 +93,5 @@ local fusionGenTech = {
 
 data:extend{fusionGen, fusionGenItem}
 if (canCraft) then
-  data:extend{fusionGenRecipe, fusionGenTech}
+	data:extend{fusionGenRecipe, fusionGenTech}
 end

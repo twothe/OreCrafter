@@ -3,7 +3,7 @@
 - Fluids: resource fluids (oil-like) create `oil-processing` recipes with temperature preserved.
 - Required fluids: resource requiring a fluid (e.g., acid mining) generates chemistry recipes with required fluid ingredient.
 - Multi-output resources: select the result tied to the earliest technology (falling back to the first result when depth is equal).
-- Tree drops: each tree drop results in a tree subgroup duplication recipe.
+- Tree drops: shared drops such as wood are duplicated on each mapped planet, including Nauvis and Gleba.
 - Space Age: planet-exclusive resources are only craftable on their owning planet when the restriction option is enabled; they are global when disabled.
 - Space Age: mixed world with multiple planets and platform surfaces maintains correct availability per surface.
 - Space Age: tile-based fluids (heavy oil, lava, ammoniacal solution) generate duplication recipes and are only craftable on planets where the tiles appear.
@@ -12,27 +12,37 @@
 - Space Age: planet bootstrap recipes only include item outputs (no fluids).
 - Space Age: each natural planet fluid gets a dedicated bootstrap recipe that outputs fluid directly with no inputs and uses the configured fluid crafting time.
 - Space Age: bootstrap fluid recipes output 5% (rounded up) of the configured fluid generation amount.
+- Space Age: if a fluid prototype declares a temperature range that excludes its default or resource temperature, generated fluid recipes clamp to a valid temperature and do not crash data stage (one-sided limits are respected).
+- Space Age: if a fluid prototype declares no temperature range, generated recipes omit explicit temperatures unless the requested temperature matches the fluid default.
+- Space Age: bootstrap fluid recipes set explicit temperatures using the fluid default when valid and clamping when needed.
+- Space Age: OreCrafter does not mutate fluid default temperatures; only OreCrafter recipe results are clamped.
 - UI: bootstrap item recipes appear in the first recipe row, sorted by name.
 - UI: per-planet recipe rows list items then fluids, and within each row bootstrap variants appear before generator variants for the same name.
 - Progression: planet-specific recipes are disabled until the player enters that planet, even when planet restriction is disabled.
 - Space Age: Nauvis bootstrap includes wood from tree outputs.
+- Space Age: generic "trees" control outputs map only to planets that treat missing entity settings as default (explicit or implicit `treat_missing_as_default`).
 - Space Age: Nauvis bootstrap excludes planet-specific tree outputs (e.g., carbon from Vulcanus trees).
 - Space Age: planet-restricted duplication recipes show the planet label in their localised name.
 - Space Age: rock entities with minable item drops generate duplication recipes on their owning planets (for example, Vulcanus rocks yielding iron/copper/tungsten, Gleba bacterial stones yielding iron/copper).
 - Space Age: rock-like entities without planet map generation entries (e.g., enemy shells) are ignored to avoid invalid planet mapping errors.
 - Space Age: tree entities with planet map generation entries generate duplication recipes (for example, Vulcanus ashland lichen trees yield carbon).
 - Space Age: Gleba fruits (yumako, jellynut) have duplication recipes in the organic category and are only craftable in biochambers.
-- Tech triggers: mine-entity research triggers are replaced with craft-item triggers based on the most planet-restricted minable item output (entity planet map fallback, then highest tech depth).
+- Space Age: generator duplication recipes reset freshness so spoilable outputs (for example, Gleba fruits) are crafted fresh.
+- Research triggers: convert mining target lists into craft-item or craft-fluid research. Producing crude oil in an assembler after oil gathering must unlock oil processing before a refinery is available.
 - Worldgen: when natural source removal is enabled, resource entities, rock entities, trees, and plant sources (yumako/jellystem) no longer generate on planets, while tile fluids (water/lava/heavy oil) still do.
 - Space Age: when planet restriction is enabled and a resource/plant/fluid lacks planet mapping or surface properties, the mod errors with a clear message.
-- Fusion generator: default buildable only on Nauvis; when the “any surface” option is enabled it can be placed on all surfaces (including space platforms).
+- Fusion generator: placeable on planets and on a space platform foundation.
 - Fusion generator: technology/recipe only exists when the tech option is enabled.
 - Quality: data-updates recycling pass loads without errors; fusion generator recipe uses explicit results.
-- Fusion generator: recipe ingredients use typed dictionaries (Factorio 2.0 format).
+- Fusion generator: recipe ingredients use typed dictionaries (Factorio 2.1 format).
 - Tech scan: technologies without science pack ingredients are treated as free and do not error.
 - Logic: recipes without results (parameter recipes) do not crash the scan.
 - Control: single-player cutscene skip uses runtime prototypes table without accessing removed game.*_prototypes.
-- Control: on_init initializes `global` storage even if the environment starts without it.
-- Control: multiplayer join on `on_player_created` initializes `global` before accessing mod state.
+- Control: on_init initializes persistent `storage`.
+- Control: the starter kit is issued once, even without the crash-site intro. A later cutscene must preserve newly acquired drills and furnaces.
 - Control: each player receives the bootstrap starter items once (multiplayer safe).
+- Control: bootstrap unlocks are re-applied after reload/config changes or player join, even when no players are on the unlocked planet (for example, all players off Nauvis). Missing unlock state is rebuilt from enabled bootstrap recipes.
 - Water duplication: can be disabled via setting; when disabled no water duplication recipe is generated.
+- Fulgora: the seed 12345 preview has no scrap when sources are removed and positive scrap when sources are kept.
+- No Aquilo: exclude hidden Aquilo recipes, duplicate fluorite on Vulcanus and leave lithium processing as science research.
+- Starter chain: feed iron ore from bootstrap machines into a fifth assembler running on the same starting generator. Five ore must produce six at default settings.

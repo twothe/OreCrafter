@@ -50,11 +50,6 @@ local proto={}
 
 
 
--- All the different things an item can be
--- See also data.raw["item-subgroup"][k].name
-
-proto.ItemGroups={"item","tool","gun","ammo","capsule","armor","repair-tool","car","module","locomotive","cargo-wagon","artillery-wagon","fluid-wagon","rail-planner","item-with-entity-data"}
-
 -- All the different things an item can be place_result'd as
 proto.PlacementGroups={
 "accumulator","ammo-turret","arithmetic-combinator","artillery-turret","artillery-wagon","assembling-machine",
@@ -79,7 +74,14 @@ proto.PlacementGroups={
 
 function proto.Recache() proto._items=nil proto._placeables=nil proto._labpacks=nil proto._used=nil proto._furnacecat=nil end
 
-function proto.CacheItems() local t={} for k,v in pairs(proto.ItemGroups)do for x,y in pairs(data.raw[v])do t[y.name]=y end end proto._items=t return t end
+function proto.CacheItems()
+	local items={}
+	for kind in pairs(defines.prototypes.item)do
+		for name,item in pairs(data.raw[kind] or {})do items[name]=item end
+	end
+	proto._items=items
+	return items
+end
 function proto.Items(b) return (proto._items and (not b and proto._items or proto.CacheItems()) or proto.CacheItems()) end
 function proto.RawItem(n,b) return proto.Items(b)[n] end
 

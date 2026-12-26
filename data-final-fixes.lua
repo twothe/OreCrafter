@@ -1,8 +1,12 @@
-lib={DATA_LOGIC=true}
+-- Build per-planet recipes and research triggers from the final prototype set.
 require("lib/lib")
 
-local hand=logic.hand
 local orecrafter={}
+-- Hidden planets can retain map-gen settings for save compatibility.
+local active_planets={}
+for name,planet in pairs(data.raw.planet or {})do
+	if(not planet.hidden)then active_planets[name]=planet end
+end
 local modname="__orecrafter__"
 
 local function SortedKeys(t)
@@ -104,23 +108,6 @@ function orecrafter.SelectPrimaryResult(results,context)
 	return candidates[1].result
 end
 
---[[ orecrafter Crafting Logic - Fetch the earliest lab-able science pack ]]--
---[[ Do the thing to make a landfill recipe from the first lab-based science packs ]]--
-
-orecrafter.initial_packs={}
-logic.InitScanResourceCats()
-logic.InitScanCraftCats()
-logic.InitScanRecipes()
-logic.InitScanTechnologies()
-logic.ScanRecipes(true)
-for k,v in pairs(hand.items) do
-	if(proto.LabPack(k)) then
-		local raw=proto.RawItem(k) orecrafter.initial_packs[k]=raw
-	end
-end
-
---[[ Do the thing with the resources and trees ]]--
-
 orecrafter.recipes={}
 orecrafter.basics={}
 orecrafter.resources={tree={},raw={},oil={},chem={}}
@@ -140,10 +127,11 @@ local function GetStartupNumber(name)
 	return setting.value
 end
 
-orecrafter.restrict_planet_resources=GetStartupBool("orecrafter_restrict_planet_resources",true)
+orecrafter.restrict_planet_resources=feature_flags.space_travel and GetStartupBool("orecrafter_restrict_planet_resources",true)
 orecrafter.remove_natural_sources=GetStartupBool("orecrafter_remove_natural_sources",true)
 orecrafter.planet_conditions={}
 orecrafter.planet_resource_map={}
+orecrafter.planet_entity_default_map={}
 orecrafter.planet_tile_fluid_map={}
 orecrafter.planet_control_map={}
 orecrafter.plant_outputs={yumako=true,jellynut=true}
@@ -171,7 +159,7 @@ end
 
 function orecrafter.BuildPlanetConditions()
 	local planet_conditions={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local props=planet.surface_properties
 		if(props)then
 			local conditions={}
@@ -191,7 +179,7 @@ end
 
 function orecrafter.BuildPlanetResourceMap()
 	local planet_resource_map={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local settings=planet.map_gen_settings and planet.map_gen_settings.autoplace_settings
 		local entities=settings and settings.entity and settings.entity.settings
 		if(entities)then
@@ -208,7 +196,7 @@ end
 
 function orecrafter.BuildPlanetEntityMap()
 	local planet_entity_map={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local settings=planet.map_gen_settings and planet.map_gen_settings.autoplace_settings
 		local entities=settings and settings.entity and settings.entity.settings
 		if(entities)then
@@ -221,9 +209,22 @@ function orecrafter.BuildPlanetEntityMap()
 	return planet_entity_map
 end
 
+---Returns the set of planets that treat missing entity settings as default for map-gen.
+function orecrafter.BuildPlanetEntityDefaultMap()
+	local planet_entity_default_map={}
+	for planet_name,planet in pairs(active_planets)do
+		local settings=planet.map_gen_settings and planet.map_gen_settings.autoplace_settings
+		local entities=settings and settings.entity
+		if(settings and (not entities or entities.treat_missing_as_default~=false))then
+			planet_entity_default_map[planet_name]=true
+		end
+	end
+	return planet_entity_default_map
+end
+
 function orecrafter.BuildPlanetAutoplaceControlMap()
 	local planet_control_map={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local controls=planet.map_gen_settings and planet.map_gen_settings.autoplace_controls
 		if(controls)then
 			for control_name in pairs(controls)do
@@ -237,7 +238,7 @@ end
 
 function orecrafter.BuildPlanetTileFluidMap()
 	local planet_tile_fluid_map={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local settings=planet.map_gen_settings and planet.map_gen_settings.autoplace_settings
 		local tiles=settings and settings.tile and settings.tile.settings
 		if(tiles)then
@@ -265,6 +266,12 @@ function orecrafter.RemoveNaturalSources()
 		end
 	end
 	local controls_to_remove={trees=true,rocks=true}
+	-- A control can enable implicit autoplace even without an entity entry (e.g. scrap).
+	for name,resource in pairs(data.raw.resource)do
+		controls_to_remove[name]=true
+		local control=resource.autoplace and resource.autoplace.control
+		if(control)then controls_to_remove[control]=true end
+	end
 	for _,tree in pairs(data.raw.tree or {})do
 		local control=tree.autoplace and tree.autoplace.control
 		if(control)then controls_to_remove[control]=true end
@@ -278,7 +285,7 @@ function orecrafter.RemoveNaturalSources()
 		local control=entity and entity.autoplace and entity.autoplace.control
 		if(control)then controls_to_remove[control]=true end
 	end
-	for _,planet in pairs(data.raw.planet or {})do
+	for _,planet in pairs(active_planets)do
 		local map_settings=planet.map_gen_settings
 		if(map_settings)then
 			local controls=map_settings.autoplace_controls
@@ -290,7 +297,7 @@ function orecrafter.RemoveNaturalSources()
 			local entities=map_settings.autoplace_settings and map_settings.autoplace_settings.entity and map_settings.autoplace_settings.entity.settings
 			if(entities)then
 				for entity_name in pairs(entities)do
-					if(data.raw.resource[entity_name] or data.raw.tree[entity_name] or data.raw.plant[entity_name] or rock_entities[entity_name])then
+					if(data.raw.resource[entity_name] or data.raw.tree[entity_name] or (data.raw.plant and data.raw.plant[entity_name]) or rock_entities[entity_name])then
 						entities[entity_name]=nil
 					end
 				end
@@ -301,6 +308,13 @@ end
 
 function orecrafter.PlanetListFor(map,key)
 	local planets=map and map[key]
+	if(not planets)then return nil end
+	local list=SortedKeys(planets)
+	return (#list>0 and list or nil)
+end
+
+---Returns a sorted planet list from a map keyed by planet name.
+function orecrafter.PlanetListFromSet(planets)
 	if(not planets)then return nil end
 	local list=SortedKeys(planets)
 	return (#list>0 and list or nil)
@@ -393,17 +407,175 @@ function orecrafter.MakeRecipeBase(name,icons,icon_size,order,localised_name,all
 end
 
 function orecrafter.ApplyItemDupe(dupe,item_name,subgroup)
-	dupe.category="crafting"
+	dupe.categories={"crafting"}
 	dupe.subgroup=subgroup
 	dupe.energy_required=orecrafter.settings.item_speed
 	local amt=orecrafter.settings.item_needed
 	local amd=orecrafter.settings.item_count
 	dupe.ingredients={{type="item",name=item_name,amount=amt}}
-	dupe.results={{type="item",name=item_name,amount=amt+amd}}
+	dupe.results={{type="item",name=item_name,amount=amt+amd,always_fresh=true}}
+end
+
+---Resolves a safe fluid temperature within the prototype range, preferring the requested temperature.
+function orecrafter.ResolveFluidTemperature(fluid,preferred_temperature)
+	if(not fluid)then return preferred_temperature end
+	local min_temperature=fluid.min_temperature
+	local max_temperature=fluid.max_temperature
+	local default_temperature=fluid.default_temperature
+	if(min_temperature==nil and max_temperature==nil)then
+		if(preferred_temperature~=nil)then
+			if(default_temperature~=nil and preferred_temperature==default_temperature)then
+				return preferred_temperature
+			end
+			orecrafter.fluid_temperature_warnings=orecrafter.fluid_temperature_warnings or {}
+			local key=fluid.name..":unknown-range:"..tostring(preferred_temperature)
+			if(not orecrafter.fluid_temperature_warnings[key])then
+				orecrafter.fluid_temperature_warnings[key]=true
+				log("OreCrafter: fluid '"..fluid.name.."' has no temperature range; skipping explicit temperature "..tostring(preferred_temperature)..".")
+			end
+		end
+		return nil
+	end
+	if(min_temperature and max_temperature and min_temperature>max_temperature)then
+		min_temperature,max_temperature=max_temperature,min_temperature
+	end
+	local function OutOfRange(value)
+		if(min_temperature~=nil and value<min_temperature)then return true end
+		if(max_temperature~=nil and value>max_temperature)then return true end
+		return false
+	end
+	local function ClampTemperature(value)
+		if(min_temperature~=nil and value<min_temperature)then return min_temperature end
+		if(max_temperature~=nil and value>max_temperature)then return max_temperature end
+		return value
+	end
+	local function RangeLabel()
+		local min_label=(min_temperature~=nil) and tostring(min_temperature) or "-inf"
+		local max_label=(max_temperature~=nil) and tostring(max_temperature) or "inf"
+		return min_label.."-"..max_label
+	end
+	local function ReportClamp(requested)
+		orecrafter.fluid_temperature_warnings=orecrafter.fluid_temperature_warnings or {}
+		local key=fluid.name..":"..tostring(requested)
+		if(orecrafter.fluid_temperature_warnings[key])then return end
+		orecrafter.fluid_temperature_warnings[key]=true
+		log("OreCrafter: fluid '"..fluid.name.."' temperature "..tostring(requested).." is outside range "..RangeLabel().."; clamping to a valid value.")
+	end
+	if(preferred_temperature~=nil)then
+		if(OutOfRange(preferred_temperature))then
+			ReportClamp(preferred_temperature)
+		end
+		return ClampTemperature(preferred_temperature)
+	end
+	if(default_temperature~=nil)then
+		if(OutOfRange(default_temperature))then
+			ReportClamp(default_temperature)
+		end
+		return ClampTemperature(default_temperature)
+	end
+	if(min_temperature~=nil)then return min_temperature end
+	return max_temperature
+end
+
+---Clamps fluid default temperatures to their declared ranges to avoid invalid prototypes.
+function orecrafter.NormalizeFluidDefaultTemperatures()
+	for fluid_name,fluid in pairs(data.raw.fluid or {})do
+		if(fluid)then
+			local min_temperature=fluid.min_temperature
+			local max_temperature=fluid.max_temperature
+			local default_temperature=fluid.default_temperature
+			if(default_temperature~=nil and (min_temperature~=nil or max_temperature~=nil))then
+				if(min_temperature==nil)then min_temperature=max_temperature end
+				if(max_temperature==nil)then max_temperature=min_temperature end
+				if(min_temperature and max_temperature and min_temperature>max_temperature)then
+					min_temperature,max_temperature=max_temperature,min_temperature
+				end
+				if(default_temperature<min_temperature or default_temperature>max_temperature)then
+					local clamped=default_temperature<min_temperature and min_temperature or max_temperature
+					log("OreCrafter: fluid '"..fluid_name.."' default_temperature "..tostring(default_temperature).." is outside range "..tostring(min_temperature).."-"..tostring(max_temperature).."; clamping to "..tostring(clamped)..".")
+					fluid.default_temperature=clamped
+				end
+			end
+		end
+	end
+end
+
+---Resolves recipe fluid temperatures, preferring the fluid default when the recipe value is invalid.
+function orecrafter.ResolveRecipeFluidTemperature(fluid,recipe_temperature)
+	if(not fluid or recipe_temperature==nil)then return recipe_temperature end
+	local min_temperature=fluid.min_temperature
+	local max_temperature=fluid.max_temperature
+	if(min_temperature==nil and max_temperature==nil)then return recipe_temperature end
+	if(min_temperature and max_temperature and min_temperature>max_temperature)then
+		min_temperature,max_temperature=max_temperature,min_temperature
+	end
+	local function InRange(value)
+		if(min_temperature~=nil and value<min_temperature)then return false end
+		if(max_temperature~=nil and value>max_temperature)then return false end
+		return true
+	end
+	local function ClampTemperature(value)
+		if(min_temperature~=nil and value<min_temperature)then return min_temperature end
+		if(max_temperature~=nil and value>max_temperature)then return max_temperature end
+		return value
+	end
+	if(InRange(recipe_temperature))then return recipe_temperature end
+	local default_temperature=fluid.default_temperature
+	if(default_temperature~=nil and InRange(default_temperature))then
+		return default_temperature,"default"
+	end
+	return ClampTemperature(recipe_temperature),"clamp"
+end
+
+function orecrafter.IsOreCrafterRecipeName(recipe_name)
+	if(not recipe_name)then return false end
+	return recipe_name:sub(1,10)=="orecrafter"
+end
+
+---Clamps OreCrafter recipe fluid result temperatures against the final fluid ranges.
+function orecrafter.ClampRecipeFluidTemperatures()
+	for recipe_name,recipe in pairs(data.raw.recipe or {})do
+		if(orecrafter.IsOreCrafterRecipeName(recipe_name))then
+			local function RangeLabel(min_temperature,max_temperature)
+				local min_label=(min_temperature~=nil) and tostring(min_temperature) or "-inf"
+				local max_label=(max_temperature~=nil) and tostring(max_temperature) or "inf"
+				return min_label.."-"..max_label
+			end
+			local function ClampResults(results)
+				for _,result in pairs(results or {})do
+					if(result and result.type=="fluid" and result.name and result.temperature~=nil)then
+						local fluid=data.raw.fluid[result.name]
+						if(fluid)then
+							local resolved,mode=orecrafter.ResolveRecipeFluidTemperature(fluid,result.temperature)
+							if(resolved~=result.temperature)then
+								local min_temperature=fluid.min_temperature
+								local max_temperature=fluid.max_temperature
+								if(min_temperature and max_temperature and min_temperature>max_temperature)then
+									min_temperature,max_temperature=max_temperature,min_temperature
+								end
+								local action=(mode=="default") and "using default" or "clamping"
+								log("OreCrafter: recipe '"..recipe_name.."' fluid '"..result.name.."' temperature "..tostring(result.temperature).." is outside range "..RangeLabel(min_temperature,max_temperature).."; "..action.." to "..tostring(resolved)..".")
+								result.temperature=resolved
+							end
+						end
+					end
+				end
+			end
+			if(recipe.results)then
+				ClampResults(recipe.results)
+			end
+			if(recipe.normal and recipe.normal.results)then
+				ClampResults(recipe.normal.results)
+			end
+			if(recipe.expensive and recipe.expensive.results)then
+				ClampResults(recipe.expensive.results)
+			end
+		end
+	end
 end
 
 function orecrafter.ApplyFluidDupe(dupe,fluid_name,temperature)
-	dupe.category="oil-processing"
+	dupe.categories={"oil-processing"}
 	dupe.subgroup="orecrafter-dupe-oil"
 	dupe.order="z"
 	dupe.energy_required=orecrafter.settings.fluid_speed
@@ -411,19 +583,22 @@ function orecrafter.ApplyFluidDupe(dupe,fluid_name,temperature)
 	local amd=orecrafter.settings.fluid_count
 	dupe.ingredients={{type="fluid",name=fluid_name,amount=amt}}
 	local result={type="fluid",name=fluid_name,amount=amt+amd}
-	if(temperature)then result.temperature=temperature end
+	local fluid=data.raw.fluid[fluid_name]
+	local resolved_temperature=orecrafter.ResolveFluidTemperature(fluid,temperature)
+	if(resolved_temperature~=nil)then result.temperature=resolved_temperature end
 	dupe.results={result}
 end
 
 orecrafter.planet_conditions=orecrafter.BuildPlanetConditions()
 orecrafter.planet_resource_map=orecrafter.BuildPlanetResourceMap()
 orecrafter.planet_entity_map=orecrafter.BuildPlanetEntityMap()
+orecrafter.planet_entity_default_map=orecrafter.BuildPlanetEntityDefaultMap()
 orecrafter.planet_control_map=orecrafter.BuildPlanetAutoplaceControlMap()
 orecrafter.planet_tile_fluid_map=orecrafter.BuildPlanetTileFluidMap()
 orecrafter.RemoveNaturalSources()
 orecrafter.output_tech_depth=orecrafter.BuildOutputTechDepthMap()
 function orecrafter.PlanetLabel(planet_name)
-	local planet=data.raw.planet and data.raw.planet[planet_name]
+	local planet=active_planets[planet_name]
 	if(planet and planet.localised_name)then return planet.localised_name end
 	local fallback={
 		nauvis="Nauvis",
@@ -439,7 +614,7 @@ end
 function orecrafter.PlanetOrderIndexMap()
 	if(orecrafter.planet_order_map)then return orecrafter.planet_order_map end
 	local list={}
-	for planet_name,planet in pairs(data.raw.planet or {})do
+	for planet_name,planet in pairs(active_planets)do
 		local order=planet and planet.order or planet_name
 		table.insert(list,{name=planet_name,order=tostring(order)})
 	end
@@ -486,7 +661,7 @@ function orecrafter.EnsurePlanetSubgroup(planet_name,is_fluid)
 end
 
 function orecrafter.AssignPlanetRecipeOrder(recipe,output_key,planet_name,is_bootstrap,name_key_override)
-	local output_type,output_name=output_key and output_key:match("^(.-):(.+)$") or nil,nil
+	local output_type,output_name=(output_key or ""):match("^(.-):(.+)$")
 	local is_fluid=(output_type=="fluid")
 	local subgroup=orecrafter.EnsurePlanetSubgroup(planet_name,is_fluid)
 	local prefix=orecrafter.PlanetLinePrefix(planet_name,is_fluid)
@@ -509,6 +684,19 @@ function orecrafter.PlanetsForEntity(entity)
 	local control=entity.autoplace and entity.autoplace.control
 	if(entity.type=="tree")then
 		local planets=orecrafter.planet_entity_map and orecrafter.PlanetListFor(orecrafter.planet_entity_map,entity.name)
+		if(not planets and control=="trees")then
+			local control_planets=orecrafter.planet_control_map and orecrafter.planet_control_map[control]
+			local defaults=orecrafter.planet_entity_default_map
+			if(control_planets and defaults)then
+				local filtered={}
+				for planet_name in pairs(control_planets)do
+					if(defaults[planet_name])then
+						filtered[planet_name]=true
+					end
+				end
+				planets=orecrafter.PlanetListFromSet(filtered)
+			end
+		end
 		if(not planets and control and control~="trees")then
 			planets=orecrafter.PlanetListFor(orecrafter.planet_control_map,control)
 		end
@@ -545,6 +733,7 @@ end
 orecrafter.ApplyFusionGeneratorSurfaceConditions()
 
 function orecrafter.RecipeFromResource(e)
+	if(e.hidden and not orecrafter.planet_resource_map[e.name])then return end
 	if(not e.minable)then return end
 	if(not proto.IsAutoplaceControl(e) and not (orecrafter.planet_resource_map and orecrafter.planet_resource_map[e.name]))then return end
 	local rz=proto.Results(e.minable)
@@ -583,7 +772,7 @@ function orecrafter.RecipeFromResource(e)
 	end
 
 	if(e.minable.required_fluid)then
-		dupe.category="chemistry"
+		dupe.categories={"chemistry"}
 		dupe.subgroup="orecrafter-dupe-chem"
 		table.insert(dupe.ingredients,{type="fluid",name=e.minable.required_fluid,amount=e.minable.fluid_amount})
 		orecrafter.resources.chem[rname]=e
@@ -613,6 +802,8 @@ function orecrafter.RecipeFromTree(e,rsid)
 	local rname=rz.name
 	local output_key=orecrafter.OutputKey({type="item",name=rname})
 	if(not rname or orecrafter.recipes[output_key])then return end
+	-- Several tree species can drop the same item on different planets.
+	planets=orecrafter.PlanetListFor(orecrafter.output_planet_map,output_key) or planets
 	local raw=proto.RawItem(rname)
 	if(not raw)then error("A tree possibly giving a fluid? How?: " .. serpent.block(e)) end
 
@@ -656,7 +847,7 @@ function orecrafter.RecipeFromPlant(e,rsid)
 	)
 
 	orecrafter.ApplyItemDupe(dupe,rname,"orecrafter-dupe-organic")
-	dupe.category="organic"
+	dupe.categories={"organic"}
 	local control=e.autoplace and e.autoplace.control
 	local planets=control and orecrafter.PlanetListFor(orecrafter.planet_control_map,control)
 	orecrafter.RegisterPlanetRecipes(dupe,output_key,planets)
@@ -844,11 +1035,11 @@ function orecrafter.ScanRocks()
 	orecrafter.MakeRockRecipes()
 	orecrafter.Extend()
 end
+orecrafter.output_planet_map=orecrafter.BuildOutputPlanetMap()
 orecrafter.ScanResources()
 orecrafter.ScanTrees()
 orecrafter.ScanPlants()
 orecrafter.ScanTileFluids()
-orecrafter.output_planet_map=orecrafter.BuildOutputPlanetMap()
 orecrafter.ScanRocks()
 
 
@@ -858,7 +1049,7 @@ function orecrafter.MakeBootstrapRecipes()
 	local orecrafterBootstrapChance=0.05
 	local orecrafterBootstrapAmount=orecrafter.settings.item_count
 
-	for planet_name in pairs(data.raw.planet or {})do
+	for planet_name in pairs(active_planets)do
 		local outputs=orecrafter.OutputsForPlanet(output_planet_map,planet_name)
 		if(next(outputs)~=nil)then
 			local recipe_name=(planet_name=="nauvis") and "orecrafter_bootstrap" or "orecrafter_bootstrap-"..planet_name
@@ -868,7 +1059,7 @@ function orecrafter.MakeBootstrapRecipes()
 				icon_size=32,
 				icon=modname.."/graphics/icons/bootstrap.png",
 				order="a1aaa",
-				category="crafting",
+				categories={"crafting"},
 				subgroup="orecrafter-dupe-bootstrap",
 				energy_required=5,
 				ingredients={},
@@ -896,7 +1087,7 @@ function orecrafter.MakeBootstrapRecipes()
 						g={
 							type="item",
 							name=vname,
-							probability=orecrafterBootstrapChance,
+							independent_probability=orecrafterBootstrapChance,
 							amount=math.max(math.ceil(orecrafterBootstrapAmount)*2,1),
 						}
 					end
@@ -924,7 +1115,7 @@ function orecrafter.MakeBootstrapFluidRecipes()
 		return {}
 	end
 
-	for planet_name in pairs(data.raw.planet or {})do
+	for planet_name in pairs(active_planets)do
 		local outputs=orecrafter.OutputsForPlanet(output_planet_map,planet_name)
 		if(next(outputs)~=nil)then
 			for output_key in pairs(outputs)do
@@ -940,7 +1131,7 @@ function orecrafter.MakeBootstrapFluidRecipes()
 								icons=IconLayers(fluid),
 								icon_size=fluid.icon_size or (fluid.icons and fluid.icons[1] and fluid.icons[1].icon_size) or 64,
 								order="a1aafluid-"..output_name,
-								category="crafting-with-fluid",
+								categories={"crafting-with-fluid"},
 								subgroup="orecrafter-dupe-bootstrap",
 								energy_required=bootstrap_time,
 								ingredients={},
@@ -948,7 +1139,10 @@ function orecrafter.MakeBootstrapFluidRecipes()
 								enabled=(planet_name=="nauvis"),
 							}
 							local result={type="fluid",name=output_name,amount=bootstrap_amount}
-							if(fluid.default_temperature)then result.temperature=fluid.default_temperature end
+							local resolved_temperature=orecrafter.ResolveFluidTemperature(fluid)
+							if(resolved_temperature~=nil)then
+								result.temperature=resolved_temperature
+							end
 							r.results={result}
 							if(planet_name~="nauvis")then
 								local label=orecrafter.PlanetLabel(planet_name)
@@ -972,6 +1166,7 @@ function orecrafter.MakeBootstrapFluidRecipes()
 	end
 end
 orecrafter.MakeBootstrapFluidRecipes()
+orecrafter.ClampRecipeFluidTemperatures()
 
 --- Resolves a minable entity prototype by name across known entity pools.
 function orecrafter.ResolveMinableEntity(entity_name)
@@ -981,25 +1176,6 @@ function orecrafter.ResolveMinableEntity(entity_name)
 		if(entity)then return entity end
 	end
 	return nil
-end
-
---- Collects unique item outputs from a minable entity definition.
-function orecrafter.CollectMinableItemResults(entity)
-	if(not entity or not entity.minable)then return nil end
-	local results=proto.Results(entity.minable)
-	if(not results)then return nil end
-	local list={}
-	local seen={}
-	for _,rx in pairs(results)do
-		local result=proto.Result(rx)
-		if(result and result.name and (result.type==nil or result.type=="item"))then
-			if(not seen[result.name])then
-				seen[result.name]=true
-				table.insert(list,{type="item",name=result.name})
-			end
-		end
-	end
-	return (#list>0 and list or nil)
 end
 
 --- Orders minable outputs by planet restriction (fewest planets) then tech depth (highest first).
@@ -1026,36 +1202,36 @@ function orecrafter.OrderMineTriggerOutputs(results,entity_planets)
 	return ranked
 end
 
---- Converts mine-entity research triggers to craft-item triggers using minable outputs.
-function orecrafter.ConvertMineEntityTriggers()
-	for tech_name,tech in pairs(data.raw.technology or {})do
-		local trigger=tech.research_trigger
-		if(trigger and trigger.type=="mine-entity" and trigger.entity)then
-			local entity=orecrafter.ResolveMinableEntity(trigger.entity)
-			if(not entity)then
-				log("OreCrafter: mine-entity trigger for '"..tech_name.."' references unknown entity '"..trigger.entity.."'. Leaving unchanged.")
-			else
-				local results=orecrafter.CollectMinableItemResults(entity)
-				if(not results)then
-					log("OreCrafter: mine-entity trigger for '"..tech_name.."' has no item outputs on '"..trigger.entity.."'. Leaving unchanged.")
-				else
-					local entity_planets=orecrafter.planet_entity_map and orecrafter.planet_entity_map[entity.name]
-					local ranked=orecrafter.OrderMineTriggerOutputs(results,entity_planets)
-					local primary=ranked[1] and ranked[1].result
-					if(primary and primary.name)then
-						tech.research_trigger={type="craft-item",item=primary.name,count=1}
-					end
-				end
+-- 2.1 accepts multiple alternative mining targets. Only use products that
+-- OreCrafter can actually supply, including oil before refineries unlock.
+local function CraftTrigger(entities)
+	for _,name in ipairs(entities)do
+		local entity=orecrafter.ResolveMinableEntity(name)
+		local results=entity and entity.minable and proto.Results(entity.minable)
+		local candidates={}
+		for _,entry in ipairs(results or {})do
+			local result=proto.Result(entry)
+			local key=orecrafter.OutputKey(result)
+			if(orecrafter.recipes[key] and orecrafter.output_planet_map[key])then
+				table.insert(candidates,result)
 			end
+		end
+		local best=orecrafter.OrderMineTriggerOutputs(candidates,orecrafter.planet_entity_map[name])[1]
+		if(best)then
+			local result=best.result
+			if(result.type=="fluid")then
+				return {type="craft-fluid",fluid=result.name,amount=1}
+			end
+			return {type="craft-item",item=result.name,count=1}
 		end
 	end
 end
 
-orecrafter.ConvertMineEntityTriggers()
-
---[[ Now add the procedurally generated orecrafter.basics recipes to the technology that unlocked it ? ]]--
-
-orecrafter.starters={} -- the starting recipes that can be mined by hand (iron-ore)
-function logic.HandChanged()
-
+for _,tech in pairs(data.raw.technology)do
+	local trigger=tech.research_trigger
+	if(trigger and trigger.type=="mine-entity")then
+		tech.research_trigger=CraftTrigger(trigger.entities) or trigger
+	end
 end
+
+lib.lua()
